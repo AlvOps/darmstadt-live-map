@@ -10,20 +10,37 @@ const DOCS = path.join(__dirname, '..', 'docs');
 const META = JSON.parse(fs.readFileSync(path.join(DOCS, 'data', 'meta.json'), 'utf8'));
 
 
-// Strip HTML tags/blocks to plain text; repeat until stable so nested markup
-// cannot reassemble into a tag or script after one pass.
+// Strip HTML comments, script/style blocks and tags to plain text with a
+// single-pass character scanner (nested markup cannot reassemble into a tag).
 function stripTags(value) {
-  let s = String(value == null ? '' : value);
-  let prev;
-  do {
-    prev = s;
-    s = s
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, '')
-      .replace(/<style\b[^>]*>[\s\S]*?<\/style[^>]*>/gi, '')
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/<[^>]*>/g, '');
-  } while (s !== prev);
-  return s;
+  const html = String(value == null ? '' : value);
+  const lower = html.toLowerCase();
+  let out = '', i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) { out += html.slice(i); break; }
+    out += html.slice(i, lt);
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4);
+      i = end === -1 ? html.length : end + 3;
+      continue;
+    }
+    const gt = html.indexOf('>', lt + 1);
+    if (gt === -1) { out += html.slice(lt); break; }
+    const inside = html.slice(lt + 1, gt);
+    const m = /^\s*(\/?)\s*([a-zA-Z0-9-]+)/.exec(inside);
+    const closing = !!m && m[1] === '/';
+    const name = m && m[2] ? m[2].toLowerCase() : '';
+    if (!closing && (name === 'script' || name === 'style' || name === 'noscript')) {
+      const closeStart = lower.indexOf('</' + name, gt + 1);
+      if (closeStart === -1) { i = html.length; continue; }
+      const closeEnd = html.indexOf('>', closeStart + 2 + name.length);
+      i = closeEnd === -1 ? html.length : closeEnd + 1;
+      continue;
+    }
+    i = gt + 1;
+  }
+  return out;
 }
 
 const captured = { layers: null, handlers: null, canvasCalls: 0 };

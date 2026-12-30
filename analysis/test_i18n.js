@@ -125,19 +125,44 @@ function isProse(lit) {
   return words.length >= 2 && words.some(w => w.length >= 3) && /\s/.test(s);
 }
 
+// Remove comments and blank script/style contents in one character scan;
+// nested markup cannot reassemble into a comment or tag.
+function sanitizeMarkup(body) {
+  const lower = body.toLowerCase();
+  let out = '', i = 0;
+  while (i < body.length) {
+    const lt = body.indexOf('<', i);
+    if (lt === -1) { out += body.slice(i); break; }
+    out += body.slice(i, lt);
+    if (body.startsWith('<!--', lt)) {
+      const end = body.indexOf('-->', lt + 4);
+      i = end === -1 ? body.length : end + 3;
+      continue;
+    }
+    const gt = body.indexOf('>', lt + 1);
+    if (gt === -1) { out += body.slice(lt); break; }
+    const inside = body.slice(lt + 1, gt);
+    const m = /^\s*(\/?)\s*([a-zA-Z0-9-]+)/.exec(inside);
+    const closing = !!m && m[1] === '/';
+    const name = m && m[2] ? m[2].toLowerCase() : '';
+    if (!closing && (name === 'script' || name === 'style')) {
+      const closeStart = lower.indexOf('</' + name, gt + 1);
+      const closeEnd = closeStart === -1 ? -1 : body.indexOf('>', closeStart + 2 + name.length);
+      out += '<' + name + '></' + name + '>';
+      i = closeEnd === -1 ? body.length : closeEnd + 1;
+      continue;
+    }
+    out += body.slice(lt, gt + 1);
+    i = gt + 1;
+  }
+  return out;
+}
+
 // --- markup walk: text nodes + attributes in <body>
 function markupFindings(html) {
   const findings = [];
   const body = html.slice(html.indexOf('<body'));
-  let clean = body;
-  let prev = '';
-  while (clean !== prev) {
-    prev = clean;
-    clean = clean
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, '<script></script>')
-      .replace(/<style\b[^>]*>[\s\S]*?<\/style[^>]*>/gi, '<style></style>');
-  }
+  const clean = sanitizeMarkup(body);
   const VOID = new Set(['br', 'img', 'input', 'meta', 'link', 'hr', 'source']);
   const stack = [];
   const re = /<\/?([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
