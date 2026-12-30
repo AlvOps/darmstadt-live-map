@@ -11,6 +11,23 @@ const { canvas2d, installGl, Path2D } = require('./gl_stub');
 const DOCS = path.join(__dirname, '..', 'docs');
 const META = JSON.parse(fs.readFileSync(path.join(DOCS, 'data', 'meta.json'), 'utf8'));
 
+
+// Strip HTML tags/blocks to plain text; repeat until stable so nested markup
+// cannot reassemble into a tag or script after one pass.
+function stripTags(value) {
+  let s = String(value == null ? '' : value);
+  let prev;
+  do {
+    prev = s;
+    s = s
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, '')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style[^>]*>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<[^>]*>/g, '');
+  } while (s !== prev);
+  return s;
+}
+
 const cap = { layers: null };
 let newEls = 0;
 const els = {};
@@ -471,11 +488,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   sandbox.I18N.set('de');
   sandbox.DarmstadtLive.setLang();
   const deTitle = el('livestat').innerHTML;
-  console.log(`  EN: ${enTitle.replace(/<[^>]+>/g, '')}`);
-  console.log(`  DE: ${deTitle.replace(/<[^>]+>/g, '')}`);
+  console.log(`  EN: ${stripTags(enTitle)}`);
+  console.log(`  DE: ${stripTags(deTitle)}`);
   check('livestat ist deutsch', /Fahrzeuge unterwegs/.test(deTitle));
   check('livestat war englisch', /vehicles en route/.test(enTitle));
-  console.log(`  Popup-Text (de): ${el('popup').innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 130)}`);
+  console.log(`  Popup-Text (de): ${stripTags(el('popup').innerHTML).replace(/\s+/g, ' ').trim().slice(0, 130)}`);
   check('Popup wurde übersetzt', el('popup').innerHTML.includes('Nächste Halte'));
   check('Sprachwahl gespeichert', store['darmstadt-live-lang'] === 'de');
   check('Dokumentensprache gesetzt', sandbox.document.documentElement.lang === 'de');

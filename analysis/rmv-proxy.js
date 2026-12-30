@@ -20,14 +20,20 @@ const calls = [];
 
 function stripHtml(value) {
   return String(value == null ? '' : value)
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style[^>]*>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;|&#160;/gi, ' ')
-    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&(#\d+|#x[\da-f]+|nbsp|amp|lt|gt|quot|apos);/gi, (_, ent) => {
+      const e = ent.toLowerCase();
+      if (e === 'nbsp') return ' ';
+      if (e === 'amp') return '&';
+      if (e === 'lt') return '<';
+      if (e === 'gt') return '>';
+      if (e === 'quot') return '"';
+      if (e === 'apos') return "'";
+      if (e.startsWith('#x')) return String.fromCodePoint(parseInt(e.slice(2), 16));
+      return String.fromCodePoint(Number(e.slice(1)));
+    })
     .replace(/\s+/g, ' ').trim();
 }
 
@@ -419,7 +425,7 @@ function createServer(key, options = {}) {
               serverCache.set('area-site', { at: Date.now(), value: fallback });
               send(res, 200, fallback);
             })
-            .catch(err => send(res, 502, { error: 'no line ids available', fallback: String((err && err.message) || err) }));
+            .catch(() => send(res, 502, { error: 'no line ids available', fallback: 'site notices unavailable' }));
         }
         return requestUpstream(key, 'himsearch', { lineids: ids.join(',') })
           .then(data => {
@@ -433,18 +439,18 @@ function createServer(key, options = {}) {
             // HAFAS antwortet nicht: Notfall-Quelle Website, gleiche Form.
             const cachedSite = serverCache.get('area-site');
             if (cachedSite && Date.now() - cachedSite.at < SITE_CACHE_MS) {
-              send(res, 200, Object.assign({}, cachedSite.value, { hafasError: String((err && err.message) || err) }));
+              send(res, 200, Object.assign({}, cachedSite.value, { hafasError: 'upstream request failed' }));
               return;
             }
             try {
               const fallback = await siteAreaNotices(AREA_REGION, areaLineNames(ids));
               serverCache.set('area-site', { at: Date.now(), value: fallback });
-              send(res, 200, Object.assign({}, fallback, { lineIds: ids.length, hafasError: String((err && err.message) || err) }));
+              send(res, 200, Object.assign({}, fallback, { lineIds: ids.length, hafasError: 'upstream request failed' }));
             } catch (siteErr) {
-              send(res, 502, { error: String((err && err.message) || err), fallback: String((siteErr && siteErr.message) || siteErr) });
+              send(res, 502, { error: 'upstream request failed', fallback: 'site notices unavailable' });
             }
           });
-      }).catch(err => send(res, 502, { error: String((err && err.message) || err) }));
+      }).catch(() => send(res, 502, { error: 'upstream request failed' }));
       return;
     }
     if (url.pathname === '/health') {

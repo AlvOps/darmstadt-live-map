@@ -9,6 +9,23 @@ const { canvas2d, installGl, Path2D } = require('./gl_stub');
 const DOCS = path.join(__dirname, '..', 'docs');
 const META = JSON.parse(fs.readFileSync(path.join(DOCS, 'data', 'meta.json'), 'utf8'));
 
+
+// Strip HTML tags/blocks to plain text; repeat until stable so nested markup
+// cannot reassemble into a tag or script after one pass.
+function stripTags(value) {
+  let s = String(value == null ? '' : value);
+  let prev;
+  do {
+    prev = s;
+    s = s
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, '')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style[^>]*>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<[^>]*>/g, '');
+  } while (s !== prev);
+  return s;
+}
+
 const captured = { layers: null, handlers: null, canvasCalls: 0 };
 const elements = {};
 
@@ -164,8 +181,8 @@ sandbox.window.DarmstadtLive.attach({
 
   console.log('\n=== UI-Ausgaben ===');
   console.log('  #n-tram/#n-bus/#n-rail:', el('n-tram').textContent, '/', el('n-bus').textContent, '/', el('n-rail').textContent);
-  console.log('  #livestat:', el('livestat').innerHTML.replace(/<[^>]+>/g, ''));
-  console.log('  #livestat2:', el('livestat2').innerHTML.replace(/<[^>]+>/g, ''));
+  console.log('  #livestat:', stripTags(el('livestat').innerHTML));
+  console.log('  #livestat2:', stripTags(el('livestat2').innerHTML));
 
   console.log('\n=== Beispiele ===');
   for (const d of heads.data.slice(0, 6)) {

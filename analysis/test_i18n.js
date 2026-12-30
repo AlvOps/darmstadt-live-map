@@ -129,9 +129,15 @@ function isProse(lit) {
 function markupFindings(html) {
   const findings = [];
   const body = html.slice(html.indexOf('<body'));
-  const clean = body.replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '<script></script>')
-    .replace(/<style[\s\S]*?<\/style>/gi, '<style></style>');
+  let clean = body;
+  let prev = '';
+  while (clean !== prev) {
+    prev = clean;
+    clean = clean
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, '<script></script>')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style[^>]*>/gi, '<style></style>');
+  }
   const VOID = new Set(['br', 'img', 'input', 'meta', 'link', 'hr', 'source']);
   const stack = [];
   const re = /<\/?([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
@@ -172,7 +178,7 @@ function markupFindings(html) {
 function run(check, log = console.log) {
   const html = read('index.html');
   const sources = { 'live.js': read('live.js'), 'rmv.js': read('rmv.js'), 'i18n.js': read('i18n.js') };
-  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]).join('\n');
+  const inline = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script[^>]*>/gi)].map(x => x[1]).join('\n');
   sources['index.html<script>'] = inline;
 
   const sb = loadI18n('de-DE');
